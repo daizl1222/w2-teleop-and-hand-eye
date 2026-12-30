@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>W2 右臂手眼标定 &amp; 6D 精准盖章台</title>
+<style>
+  :root {
+    --bg: #0f1419; --card: #182028; --border: #2a3644; --text: #e6edf3;
+    --muted: #8b9bb0; --accent: #3b82f6; --green: #22c55e; --red: #ef4444; --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--border); background: #131a21; }
+  header h1 { margin: 0; font-size: 18px; }
+  .badges { display: flex; gap: 10px; font-size: 12px; }
+  .badge { padding: 4px 10px; border-radius: 999px; background: #222d38; border: 1px solid var(--border); }
+  .badge.ok { border-color: var(--green); color: #86efac; }
+  .badge.warn { border-color: var(--amber); color: #fcd34d; }
+  .main { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; padding: 16px; max-width: 1520px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 10px 0; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+  .video-wrap { position: relative; background: #000; border-radius: 8px; overflow: hidden; cursor: crosshair; }
+  .video-wrap img { width: 100%; display: block; user-select: none; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  label { font-size: 12px; color: var(--muted); }
+  input { background: #0f1419; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+  input[type="number"] { width: 74px; }
+  button { border: none; border-radius: 6px; padding: 7px 11px; font-size: 13px; font-weight: 600; cursor: pointer; background: #273444; color: var(--text); }
+  button:hover { filter: brightness(1.12); }
+  button.primary { background: var(--accent); color: #fff; }
+  button.success { background: var(--green); color: #052e16; }
+  button.warn { background: var(--amber); color: #1c1917; }
+  button.danger { background: var(--red); color: #fff; }
+  .kv { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; background: #0f1419; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); white-space: pre-wrap; line-height: 1.5; }
+  .samples { max-height: 125px; overflow-y: auto; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: #0f1419; }
+  .sample-item { display: flex; justify-content: space-between; padding: 4px 8px; border-bottom: 1px solid #1e2936; font-family: monospace; }
+  .logs { max-height: 145px; overflow-y: auto; font-family: monospace; font-size: 12px; background: #0f1419; padding: 8px; border-radius: 6px; border: 1px solid var(--border); color: #cbd5e1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>W2 右臂手眼标定 &amp; 6D 精准盖章控制台 (AprilTag 36h11)</h1>
+  <div class="badges">
+    <span id="b-cam" class="badge">相机: --</span>
+    <span id="b-arm" class="badge">右臂: --</span>
+    <span id="b-calib" class="badge">手眼: 未完成</span>
+    <span id="b-act" class="badge">动作: IDLE</span>
+  </div>
+</header>
+
+<div class="main">
+  <div>
+    <div class="card">
+      <h2>
+        <span>头部 RealSense D435（点击目标点自动执行 RANSAC 3D 平面拟合 + 射线求交）</span>
+        <button class="danger" onclick="post('/api/action/stop')">急停 / 中断</button>
+      </h2>
+      <div class="video-wrap">
+        <img id="video" src="/video/head.mjpg" alt="head camera" onclick="onVideoClick(event)" />
+      </div>
+      <div class="hint">
+        • <b>1. 手眼标定</b>：固定 AprilTag 36h11 码于右臂手背/手腕，采 20~30 组含充分旋转位姿（按 <b>Space</b>）→ 求解，可删残差异常样本后重算。<br/>
+        • <b>2. 四点法 TCP</b>：印章底面中心以 4~6 个不同倾斜角度顶住桌面同一固定点 → 求解平移；再将印章底面平贴水平纸面并对齐文字方向 → 记录基准姿态。<br/>
+        • <b>3. 视觉定位 &amp; 四阶段盖章</b>：自动识别红框/纸面或点击画面 → RANSAC 拟合纸面法向与文档转角 → 预定位(5~8cm) → 2~4cm/s 法向直线慢压 → 保压 → 严格法向抬起。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>实时状态与系统日志</h2>
+      <div id="rt-info" class="kv">等待数据...</div>
+      <div id="logs" class="logs" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>1. 眼在手外标定 (AprilTag 36h11)</h2>
+      <div class="row">
+        <label>黑框边长(mm)</label>
+        <input id="marker_size_mm" type="number" step="0.5" value="50" />
+        <button onclick="saveConfig()">应用</button>
+        <button class="primary" onclick="captureSample()">采集样本 (Space)</button>
+        <button class="success" onclick="solveCalib()">求解外参</button>
+        <button onclick="post('/api/calib/clear')">清空</button>
+      </div>
+      <div id="calib-metrics" class="kv" style="margin-bottom:8px;">尚未求解</div>
+      <div id="samples" class="samples"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. 印章 6D TCP 标定（推荐：无遮挡一键平贴）</h2>
+      <div class="row">
+        <button class="success" onclick="post('/api/tcp/calibrate_flat')">一键平贴标定 6D TCP（推荐，免倾斜）</button>
+      </div>
+      <div class="row">
+        <button class="primary" onclick="post('/api/tcp/pivot_capture')">四点法采集</button>
+        <button onclick="post('/api/tcp/pivot_solve')">求解四点法</button>
+        <button onclick="post('/api/tcp/pivot_clear')">清空</button>
+        <button class="warn" onclick="post('/api/tcp/record_flat')">仅记平贴姿态</button>
+      </div>
+      <div id="tcp-info" class="kv">TCP 偏置: [0, 0, 0] mm</div>
+    </div>
+
+    <div class="card">
+      <h2>3 &amp; 4. 3D 平面法向定位 &amp; 四阶段笛卡尔直线盖章</h2>
+      <div class="row">
+        <button class="primary" onclick="autoDetect('paper_box')">自动识别红色盖章区/纸面</button>
+        <button onclick="autoDetect('apriltag')">自动识别 AprilTag</button>
+        <label><input id="use_doc_yaw" type="checkbox" checked onchange="saveConfig()" /> 对齐文档转角</label>
+      </div>
+      <div class="row">
+        <label>悬停(mm)</label>
+        <input id="approach_height_mm" type="number" step="5" value="60" />
+        <label>压速(mm/s)</label>
+        <input id="press_speed_mms" type="number" step="5" value="30" />
+        <label>深度微调(mm)</label>
+        <input id="press_z_offset_mm" type="number" step="1" value="0" />
+        <label>保压(s)</label>
+        <input id="dwell_s" type="number" step="0.1" value="0.7" />
+        <button onclick="saveConfig()">保存</button>
+      </div>
+      <div id="target-info" class="kv" style="margin-bottom:8px;">尚未选择目标点（点击画面或自动识别）</div>
+      <div class="row">
+        <button class="warn" onclick="post('/api/action/move_above')">仅预定位悬停（安全验证）</button>
+        <button class="success" onclick="post('/api/action/stamp')">执行四阶段精准盖章</button>
+      </div>
+      <div class="row" style="margin-top:6px;padding-top:8px;border-top:1px solid var(--border);">
+        <button class="primary" onclick="post('/api/action/park')">退回避让待机位（不挡视野）</button>
+        <button onclick="post('/api/park/record')">记录当前为避让待机位</button>
+        <label><input id="auto_park_after_stamp" type="checkbox" onchange="saveConfig()" /> 盖完自动退回</label>
+      </div>
+      <div id="park-info" class="kv" style="margin-top:4px;">避让待机位: 未记录</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let configLoaded = false;
+
+async function post(url, body = {}) {
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    const d = await r.json();
+    if (!r.ok) alert(d.error || '操作失败');
+    await poll();
+    return d;
+  } catch (e) {
+    alert('请求失败: ' + e);
+  }
+}
+
+function saveConfig() {
+  post('/api/config', {
+    marker_size_mm: parseFloat(document.getElementById('marker_size_mm').value),
+    approach_height_mm: parseFloat(document.getElementById('approach_height_mm').value),
+    press_speed_mms: parseFloat(document.getElementById('press_speed_mms').value),
+    press_z_offset_mm: parseFloat(document.getElementById('press_z_offset_mm').value),
+    dwell_s: parseFloat(document.getElementById('dwell_s').value),
+    use_doc_yaw: document.getElementById('use_doc_yaw').checked,
+    auto_park_after_stamp: document.getElementById('auto_park_after_stamp').checked,
+  });
+}
+
+function captureSample() { post('/api/calib/capture'); }
+function solveCalib() { post('/api/calib/solve'); }
+function autoDetect(mode) { post('/api/target/auto_detect', {mode}); }
+
+function onVideoClick(ev) {
+  const img = ev.target;
+  const rect = img.getBoundingClientRect();
+  const u = (ev.clientX - rect.left) * (640.0 / rect.width);
+  const v = (ev.clientY - rect.top) * (480.0 / rect.height);
+  post('/api/target/pick', {u, v});
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
+    e.preventDefault();
+    captureSample();
+  }
+});
+
+async function poll() {
+  try {
+    const r = await fetch('/api/status');
+    const s = await r.json();
+
+    const bCam = document.getElementById('b-cam');
+    bCam.textContent = `相机: ${s.cam_fps} fps`;
+    bCam.className = 'badge ' + (s.cam_fps > 5 ? 'ok' : 'warn');
+
+    const bArm = document.getElementById('b-arm');
+    bArm.textContent = s.arms_online ? '右臂: 在线' : '右臂: 离线';
+    bArm.className = 'badge ' + (s.arms_online ? 'ok' : 'warn');
+
+    const bCal = document.getElementById('b-calib');
+    bCal.textContent = s.calibrated ? '手眼: 已标定' : `手眼: 未完成 (${s.num_samples}组)`;
+    bCal.className = 'badge ' + (s.calibrated ? 'ok' : 'warn');
+
+    const bAct = document.getElementById('b-act');
+    bAct.textContent = `动作: ${s.action_status}`;
+    bAct.className = 'badge ' + (s.action_busy ? 'warn' : 'ok');
+
+    if (!configLoaded) {
+      document.getElementById('marker_size_mm').value = s.marker_size_mm;
+      document.getElementById('approach_height_mm').value = s.approach_height_mm;
+      document.getElementById('press_speed_mms').value = s.press_speed_mms;
+      document.getElementById('press_z_offset_mm').value = s.press_z_offset_mm;
+      document.getElementById('dwell_s').value = s.dwell_s;
+      document.getElementById('use_doc_yaw').checked = !!s.use_doc_yaw;
+      document.getElementById('auto_park_after_stamp').checked = !!s.auto_park_after_stamp;
+      configLoaded = true;
+    }
+
+    const mk = s.marker_detected ? `ID=${s.marker_detected.id}, 相机系=${JSON.stringify(s.marker_detected.t_mm)} mm` : '未检测到 AprilTag 36h11';
+    document.getElementById('rt-info').textContent =
+      `右臂关节(deg): ${s.right_deg ? JSON.stringify(s.right_deg) : '--'}\n` +
+      `右臂法兰(mm):  ${s.right_ee_mm ? JSON.stringify(s.right_ee_mm) : '--'}\n` +
+      `标定码状态:    ${mk}`;
+
+    if (s.calib_metrics) {
+      const m = s.calib_metrics;
+      document.getElementById('calib-metrics').textContent =
+        `最优算法: ${m.best_method} (${m.num_samples}组)\n` +
+        `位置残差: 平均 ${m.mean_pos_mm} mm / 最大 ${m.max_pos_mm} mm\n` +
+        `旋转残差: 平均 ${m.mean_rot_deg}° / 最大 ${m.max_rot_deg}°`;
+    } else {
+      document.getElementById('calib-metrics').textContent = `已采集 ${s.num_samples} 组样本（建议 20~30 组含充分旋转）`;
+    }
+
+    const sp = document.getElementById('samples');
+    sp.innerHTML = s.samples.map(x => {
+      const errTxt = (x.err_mm !== undefined) ? ` | 残差 ${x.err_mm}mm / ${x.err_deg}°` : '';
+      return `<div class="sample-item"><span>#${x.idx+1} [${x.ts}] ID=${x.id}${errTxt}</span>` +
+        `<a href="#" style="color:#f87171;text-decoration:none;" onclick="post('/api/calib/delete',{idx:${x.idx}});return false;">删除</a></div>`;
+    }).join('') || '<div style="padding:8px;color:#64748b;">暂无样本</div>';
+
+    const pm = s.tcp_pivot_metrics
+      ? `四点法残差: 平均 ${s.tcp_pivot_metrics.mean_err_mm}mm / 最大 ${s.tcp_pivot_metrics.max_err_mm}mm (${s.tcp_pivot_metrics.num_samples}组)`
+      : `四点法样本: ${s.tcp_pivot_count} 组（需 ≥4 组不同倾角顶同一点）`;
+    document.getElementById('tcp-info').textContent =
+      `${pm}\nTCP 平移(法兰系): ${JSON.stringify(s.tcp_in_ee_mm)} mm | 平贴基准姿态: ${s.has_stamp_rot ? '已记录' : '未记录'}`;
+
+    if (s.selected_target) {
+      const t = s.selected_target;
+      const bm = t.p_base_m ? t.p_base_m.map(v => (v*1000).toFixed(1)) : '--';
+      const pl = t.plane || {};
+      document.getElementById('target-info').textContent =
+        `来源: ${t.source} | 像素: (${t.u}, ${t.v}) | 射线深度: ${(t.depth_m*1000).toFixed(1)} mm\n` +
+        `RANSAC 平面: 内点 ${pl.inliers || 0}/${pl.total_pts || 0}, RMSE=${pl.plane_rmse_mm || 0}mm, 倾角=${t.tilt_deg || 0}°, 文档转角=${t.doc_yaw_deg || 0}°\n` +
+        `基座 3D 目标(mm): ${JSON.stringify(bm)}`;
+    }
+
+    document.getElementById('park-info').textContent =
+      `避让待机位(deg): ${s.park_right_deg ? JSON.stringify(s.park_right_deg) : '未记录（先将右臂移出画面外再点记录）'}`;
+
+    document.getElementById('logs').textContent = (s.logs || []).join('\n');
+  } catch (e) {}
+}
+
+setInterval(poll, 500);
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+{
+  "profile_name": "W2 VR 同向站位标准版",
+  "standard_since": "2026-12-17",
+  "date": "2026-12-17",
+  "timezone": "Asia/Shanghai",
+  "robot": "W2",
+  "xr_device_id": "TestDevice",
+  "mode": "relative_pose",
+  "input_frame": "XR world after pico_sender.py axis conversion",
+  "output_frame": "robot base, +X forward, +Y left, +Z up",
+  "yaw_deg": -177.99941097435982,
+  "xr_world_to_robot_base_rotation": [
+    [
+      -0.9993904681842141,
+      0.03490977087489204,
+      0
+    ],
+    [
+      -0.03490977087489204,
+      -0.9993904681842141,
+      0
+    ],
+    [
+      0,
+      0,
+      1
+    ]
+  ],
+  "sdk_to_xr_world_axes": [
+    [
+      0,
+      0,
+      -1
+    ],
+    [
+      -1,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      0
+    ]
+  ],
+  "translation_scale": 1,
+  "controller_rotation_scale": 1,
+  "startup_argument": "--yaw -178.00",
+  "applied_to_robot": true,
+  "operator_facing": "same direction as the robot",
+  "derived_from": {
+    "yaw_deg": 2.000589025640159,
+    "operator_calibration_gesture": "facing the robot, moving both controllers toward it to define +X",
+    "change": "180-degree rotation about robot vertical axis",
+    "validation": {
+      "forward_robot_cm": {
+        "left": [
+          17.942887763562386,
+          -1.598034051937505,
+          0.41369310000000103
+        ],
+        "right": [
+          17.604950470169456,
+          1.5679365944168615,
+          0.2862692
+        ]
+      },
+      "forward_pair_angle_deg": 10.17892601491132,
+      "rightward_robot_cm": [
+        -1.580836256210494,
+        -23.25444405500497,
+        -0.8344621000000052
+      ],
+      "upward_robot_cm": [
+        -2.867764307985766,
+        2.7044037251982576,
+        25.479276490000004
+      ],
+      "headset_only_position_change_cm": 5.540210118945112,
+      "headset_only_orientation_change_deg": 2.1370431613945255,
+      "controllers_during_headset_motion_cm": {
+        "left": 0,
+        "right": 0
+      }
+    }
+  },
+  "verified_on_robot": "active yaw updated; directional check pending",
+  "motion_tested_on_robot": false
+}

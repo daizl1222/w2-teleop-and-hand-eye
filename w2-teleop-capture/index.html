@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>W2 双臂 PICO 遥操数采台</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e;
+    --green: #2ea043; --red: #da3633; --amber: #d29922; --blue: #2f81f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  .title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #21262d; border: 1px solid var(--border); }
+  .pill.ok { background: rgba(46,160,67,.18); border-color: var(--green); color: #56d364; }
+  .pill.rec { background: rgba(218,54,51,.25); border-color: var(--red); color: #ff7b72; animation: pulse 1.2s infinite; }
+  .pill.save { background: rgba(210,153,34,.22); border-color: var(--amber); color: #e3b341; }
+  .pill.info { background: rgba(47,129,247,.16); border-color: var(--blue); color: #79c0ff; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+
+  main { max-width: 1440px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; }
+  @media (max-width: 1024px) { main { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { font-size: 14px; font-weight: 600; color: #c9d1d9; display: flex; justify-content: space-between; align-items: center; }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  .cam-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+  .cam-side { display: flex; flex-direction: column; gap: 10px; }
+  .cam-box {
+    position: relative; background: #010409; border: 1px solid var(--border); border-radius: 8px;
+    overflow: hidden; aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center;
+  }
+  .cam-box img { width: 100%; height: 100%; object-fit: cover; display: none; }
+  .cam-box .placeholder { color: var(--muted); font-size: 12px; text-align: center; padding: 8px; }
+  .cam-label {
+    position: absolute; top: 6px; left: 8px; background: rgba(13,17,23,.78);
+    padding: 2px 7px; border-radius: 4px; font-size: 11px; color: #e6edf3;
+  }
+
+  .btn-row { display: grid; grid-template-columns: 1.3fr 1.3fr 0.9fr; gap: 10px; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); border-radius: 8px; padding: 11px 14px;
+    font-size: 14px; font-weight: 600; color: var(--text); background: #21262d; transition: .12s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-start { background: var(--green); border-color: #3fb950; color: #fff; }
+  .btn-save { background: var(--blue); border-color: #58a6ff; color: #fff; }
+  .btn-discard { background: rgba(218,54,51,.22); border-color: var(--red); color: #ff7b72; }
+  .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 6px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .stat .k { font-size: 11px; color: var(--muted); }
+  .stat .v { font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .field { display: flex; gap: 8px; align-items: center; }
+  input[type="text"], input[type="number"] {
+    flex: 1; background: #0d1117; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 10px; font-size: 13px;
+  }
+
+  .joints-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .arm-table { background: #0d1117; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .arm-table h3 { font-size: 12px; color: #79c0ff; margin-bottom: 6px; }
+  .j-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  .j-cell { background: #161b22; border-radius: 5px; padding: 4px 2px; }
+  .j-cell .jn { font-size: 10px; color: var(--muted); }
+  .j-cell .jv { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .ep-list { max-height: 185px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .ep-item {
+    background: #0d1117; border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;
+  }
+  .log-box {
+    background: #010409; border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px;
+    color: #9da7b3; height: 155px; overflow-y: auto; white-space: pre-wrap; line-height: 1.45;
+  }
+  .yaw-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <span>W2 双臂 PICO 遥操可视化数采台</span>
+    <span class="muted">HDF5 严格兼容 w2_dual_hdf5_v1</span>
+  </div>
+  <div class="badges">
+    <span id="bArms" class="pill">双臂检测中...</span>
+    <span id="bTeleop" class="pill">遥操待命</span>
+    <span id="bRec" class="pill ok">READY</span>
+    <span id="bCount" class="pill info">已存 0 条</span>
+  </div>
+</header>
+
+<main>
+  <!-- Left Column: Cameras + Joint State -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+    <div class="card">
+      <h2>
+        <span>实时相机监控</span>
+        <span id="camSummary" class="muted">head: -- fps</span>
+      </h2>
+      <div class="cam-grid">
+        <div class="cam-box">
+          <span class="cam-label" id="lblHead">头部相机 (head)</span>
+          <img id="imgHead" alt="head" />
+          <div id="phHead" class="placeholder">等待头部 RealSense D435 画面...</div>
+        </div>
+        <div class="cam-side">
+          <div class="cam-box">
+            <span class="cam-label" id="lblLeft">左腕相机 (left)</span>
+            <img id="imgLeft" alt="left" />
+            <div id="phLeft" class="placeholder">左腕相机未接入（空占位）</div>
+          </div>
+          <div class="cam-box">
+            <span class="cam-label" id="lblRight">右腕相机 (right)</span>
+            <img id="imgRight" alt="right" />
+            <div id="phRight" class="placeholder">右腕相机未接入（空占位）</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>双臂实时关节角（度）</span>
+        <span class="muted">只读订阅 /tl_driver/current_joint_states</span>
+      </h2>
+      <div class="joints-wrap">
+        <div class="arm-table">
+          <h3>左臂 Left J1–J7</h3>
+          <div class="j-grid" id="leftJoints"></div>
+        </div>
+        <div class="arm-table">
+          <h3>右臂 Right J1–J7</h3>
+          <div class="j-grid" id="rightJoints"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>运行日志</span><span id="outPath" class="muted"></span></h2>
+      <div id="logBox" class="log-box"></div>
+    </div>
+  </div>
+
+  <!-- Right Column: Recording Controls + Hot Calibration + Saved Episodes -->
+  <div style="display:flex; flex-direction:column; gap:16px;">
+    <div class="card">
+      <h2>
+        <span>遥操录制控制</span>
+        <span class="muted">快捷键：R 开始 · S 保存 · D 作废</span>
+      </h2>
+      <div class="field">
+        <span class="muted" style="white-space:nowrap;">任务描述</span>
+        <input id="taskInput" type="text" value="PICO 双臂遥操采集任务" />
+        <button class="btn-sm" onclick="newSession()">新建会话</button>
+      </div>
+      <div class="btn-row">
+        <button id="btnStart" class="btn-start" onclick="recStart()">开始录制 (R)</button>
+        <button id="btnSave" class="btn-save" onclick="recSave()" disabled>保存成功 (S)</button>
+        <button id="btnDiscard" class="btn-discard" onclick="recDiscard()" disabled>作废 (D)</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat"><div class="k">当前时长</div><div class="v" id="stDur">0.0s</div></div>
+        <div class="stat"><div class="k">头部视频帧</div><div class="v" id="stHead">0</div></div>
+        <div class="stat"><div class="k">State 样本</div><div class="v" id="stState">0</div></div>
+        <div class="stat"><div class="k">Cmd 样本</div><div class="v" id="stCmd">0</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>初始位置复位（平滑限速 25°/s）</span>
+        <span class="muted">遥操间隙一键回位</span>
+      </h2>
+      <div class="yaw-row">
+        <button class="btn-sm" style="background:#1f6feb;border-color:#58a6ff;color:#fff;padding:8px 14px;" onclick="goHome()">回到初始位置</button>
+        <button class="btn-sm btn-discard" style="padding:8px 12px;" onclick="stopHome()">停止归位</button>
+        <button class="btn-sm" style="padding:8px 12px;" onclick="saveHome()">将当前位姿设为初始位置</button>
+      </div>
+      <div id="initPoseHint" class="muted" style="font-family:ui-monospace,monospace;font-size:11px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>手柄朝向瞬时热标定（0.1s 生效，不重启）</span>
+        <span id="yawBadge" class="muted">当前: -178.0°</span>
+      </h2>
+      <div class="yaw-row">
+        <button class="btn-sm" onclick="setYaw('auto')">自动校准当前朝向</button>
+        <button class="btn-sm" onclick="shiftYaw(90)">+90°</button>
+        <button class="btn-sm" onclick="shiftYaw(-90)">-90°</button>
+        <button class="btn-sm" onclick="shiftYaw(180)">180°</button>
+        <input id="yawInput" type="number" step="1" style="max-width:90px;" placeholder="角度" />
+        <button class="btn-sm" onclick="applyManualYaw()">设定</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>已保存数据列表（直存 .18 主机）</span>
+        <span id="sessName" class="muted"></span>
+      </h2>
+      <div id="epList" class="ep-list">
+        <div class="muted" style="padding:12px;text-align:center;">暂无已保存数据，点击“开始录制”开始采集</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+let currentYaw = -178.0;
+let lastRecState = "READY";
+let taskEdited = false;
+
+document.getElementById("taskInput").addEventListener("input", () => { taskEdited = true; });
+
+function renderJoints(elId, arr) {
+  const el = document.getElementById(elId);
+  if (!arr || arr.length !== 7) {
+    el.innerHTML = Array.from({length:7}, (_,i) => `<div class="j-cell"><div class="jn">J${i+1}</div><div class="jv">--</div></div>`).join("");
+    return;
+  }
+  el.innerHTML = arr.map((v,i) => `<div class="j-cell"><div class="jn">J${i+1}</div><div class="jv">${v.toFixed(1)}°</div></div>`).join("");
+}
+
+async function apiPost(url, body={}) {
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const d = await r.json();
+  if (!d.ok) alert(d.error || "操作失败");
+  return d;
+}
+
+async function recStart() {
+  const task_desc = document.getElementById("taskInput").value.trim();
+  await apiPost("/api/record/start", {task_desc});
+  pollStatus();
+}
+async function recSave() { await apiPost("/api/record/save"); pollStatus(); }
+async function recDiscard() { await apiPost("/api/record/discard"); pollStatus(); }
+async function newSession() {
+  const task_desc = document.getElementById("taskInput").value.trim();
+  await apiPost("/api/session/new", {task_desc});
+  taskEdited = false;
+  pollStatus();
+}
+async function setYaw(v) {
+  const d = await apiPost("/api/yaw", {value: v});
+  if (d.ok) currentYaw = d.yaw_deg;
+  pollStatus();
+}
+function shiftYaw(delta) { setYaw(currentYaw + delta); }
+function applyManualYaw() {
+  const v = parseFloat(document.getElementById("yawInput").value);
+  if (!Number.isNaN(v)) setYaw(v);
+}
+async function goHome() {
+  if (!confirm("确认双臂周围无障碍物，平滑回到已保存的初始位置？")) return;
+  await apiPost("/api/robot/go_home");
+  pollStatus();
+}
+async function stopHome() { await apiPost("/api/robot/stop_home"); pollStatus(); }
+async function saveHome() {
+  if (!confirm("确认将当前真机双臂位姿覆盖保存为新的初始位置？")) return;
+  await apiPost("/api/robot/save_home");
+  pollStatus();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === "r" && lastRecState === "READY") recStart();
+  else if (k === "s" && lastRecState === "RECORDING") recSave();
+  else if (k === "d" && lastRecState === "RECORDING") recDiscard();
+});
+
+async function refreshCam(role, imgId, phId, lblId, fps) {
+  const img = document.getElementById(imgId);
+  const ph = document.getElementById(phId);
+  const lbl = document.getElementById(lblId);
+  const nameMap = {head: "头部相机 (head)", left: "左腕相机 (left)", right: "右腕相机 (right)"};
+  lbl.textContent = fps > 0 ? `${nameMap[role]} · ${fps} fps` : nameMap[role];
+  if (fps <= 0) {
+    img.style.display = "none";
+    ph.style.display = "block";
+    return;
+  }
+  try {
+    const resp = await fetch(`/api/snapshot/${role}?t=${Date.now()}`, {cache:"no-store"});
+    if (!resp.ok) throw new Error();
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const old = img.dataset.url;
+    img.src = url;
+    img.dataset.url = url;
+    img.style.display = "block";
+    ph.style.display = "none";
+    if (old) URL.revokeObjectURL(old);
+  } catch (_) {}
+}
+
+let lastCamFps = {head: 0, left: 0, right: 0};
+
+async function pollStatus() {
+  try {
+    const r = await fetch("/api/status", {cache:"no-store"});
+    const d = await r.json();
+    lastRecState = d.rec_state;
+    currentYaw = d.yaw_deg;
+    lastCamFps = d.cam_fps || lastCamFps;
+
+    const bArms = document.getElementById("bArms");
+    bArms.textContent = d.arms_online ? "双臂在线" : "双臂离线";
+    bArms.className = "pill " + (d.arms_online ? "ok" : "");
+
+    const bTel = document.getElementById("bTeleop");
+    bTel.textContent = d.teleop_active ? "遥操跟随中" : "遥操待命";
+    bTel.className = "pill " + (d.teleop_active ? "info" : "");
+
+    const bRec = document.getElementById("bRec");
+    bRec.textContent = d.rec_state;
+    bRec.className = "pill " + (d.rec_state === "RECORDING" ? "rec" : d.rec_state === "SAVING" ? "save" : "ok");
+
+    document.getElementById("bCount").textContent = `已存 ${d.episode_count} 条`;
+    document.getElementById("btnStart").disabled = d.rec_state !== "READY";
+    document.getElementById("btnSave").disabled = d.rec_state !== "RECORDING";
+    document.getElementById("btnDiscard").disabled = d.rec_state !== "RECORDING";
+
+    document.getElementById("stDur").textContent = `${d.rec_duration_s.toFixed(1)}s`;
+    document.getElementById("stHead").textContent = d.rec_frames_head;
+    document.getElementById("stState").textContent = d.rec_state_samples;
+    document.getElementById("stCmd").textContent = d.rec_cmd_samples;
+
+    document.getElementById("yawBadge").textContent = `当前: ${d.yaw_deg}°`;
+    if (d.init_pose) {
+      document.getElementById("initPoseHint").textContent =
+        `L: [${d.init_pose.left_deg.join(", ")}] | R: [${d.init_pose.right_deg.join(", ")}]`;
+    }
+    document.getElementById("outPath").textContent = d.output_root;
+    document.getElementById("sessName").textContent = d.session_name;
+    document.getElementById("camSummary").textContent =
+      `head: ${lastCamFps.head || 0} fps · left: ${lastCamFps.left || 0} fps · right: ${lastCamFps.right || 0} fps`;
+
+    if (!taskEdited && d.task_desc) document.getElementById("taskInput").value = d.task_desc;
+
+    renderJoints("leftJoints", d.left_deg);
+    renderJoints("rightJoints", d.right_deg);
+
+    const epList = document.getElementById("epList");
+    if (d.episodes && d.episodes.length > 0) {
+      epList.innerHTML = d.episodes.map(ep => `
+        <div class="ep-item">
+          <div>
+            <strong>${ep.file}</strong>
+            <span class="muted"> · ${ep.duration_s}s · ${ep.size_mb} MB</span><br/>
+            <span class="muted">head=${ep.cameras?.global_camera?.frames ?? 0}帧 · state=${ep.state_samples} · cmd=${ep.cmd_samples}</span>
+          </div>
+          <span class="pill ok">${ep.saved_at || "OK"}</span>
+        </div>
+      `).join("");
+    }
+
+    const logBox = document.getElementById("logBox");
+    logBox.textContent = (d.logs || []).join("\n");
+    logBox.scrollTop = logBox.scrollHeight;
+  } catch (_) {}
+}
+
+setInterval(pollStatus, 400);
+setInterval(() => {
+  refreshCam("head", "imgHead", "phHead", "lblHead", lastCamFps.head || 0);
+  refreshCam("left", "imgLeft", "phLeft", "lblLeft", lastCamFps.left || 0);
+  refreshCam("right", "imgRight", "phRight", "lblRight", lastCamFps.right || 0);
+}, 120);
+pollStatus();
+</script>
+</body>
+</html>

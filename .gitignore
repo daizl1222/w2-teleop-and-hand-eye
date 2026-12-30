@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.log
+*.hdf5
+*.npy
+*.tar.gz
+.DS_Store
